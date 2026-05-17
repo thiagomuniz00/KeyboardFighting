@@ -10,7 +10,7 @@ export class CombatResolver {
     player: PlayerModel,
   ): CombatEvent {
     const intent = enemy.intentType;
-    const parryLeadMs = player.timeSinceParryPress(nowMs);
+    const guardLeadMs = player.timeSinceGuardPress(nowMs);
 
     if (player.isRollingInvulnerable()) {
       player.registerRollSuccess();
@@ -18,8 +18,11 @@ export class CombatResolver {
       return this.makeEvent("impact", "Roll dodge succeeded.", "good", nowMs);
     }
 
-    if (this.isParrySuccessful(parryLeadMs)) {
-      const perfect = this.isPerfectParry(parryLeadMs);
+    if (
+      this.isParrySuccessful(guardLeadMs) &&
+      player.trySpendStamina(COMBAT_CONSTANTS.stamina.parryCost)
+    ) {
+      const perfect = this.isPerfectParry(guardLeadMs);
       player.registerParrySuccess(perfect);
 
       if (perfect) {
@@ -63,7 +66,7 @@ export class CombatResolver {
       );
     }
 
-    if (this.isParryMissed(parryLeadMs)) {
+    if (this.isParryMissed(guardLeadMs)) {
       player.registerFailedParry();
     }
 

@@ -35,7 +35,6 @@ export class GameScene {
   private readonly backdrop = new Graphics();
   private readonly floor = new Graphics();
   private readonly enemyRing = new Graphics();
-  private readonly enemyBody = new Graphics();
 
   private frame = 0;
   private nowMs = 0;
@@ -48,7 +47,6 @@ export class GameScene {
   private gameSpeed = GameScene.MIN_GAME_SPEED;
   private actionInputPulse = {
     blockMs: 0,
-    parryMs: 0,
     rollMs: 0,
     criticalMs: 0,
   };
@@ -63,12 +61,7 @@ export class GameScene {
   constructor(app: Application, host: HTMLElement) {
     this.app = app;
     this.app.stage.addChild(this.world);
-    this.world.addChild(
-      this.backdrop,
-      this.floor,
-      this.enemyRing,
-      this.enemyBody,
-    );
+    this.world.addChild(this.backdrop, this.floor, this.enemyRing);
 
     this.hud = new Hud(host);
     this.overlay = new TimingOverlay(host, {
@@ -116,31 +109,33 @@ export class GameScene {
     this.input.sync(frame, this.nowMs);
 
     const blockHeld = this.input.isActionDown("block");
-    const parryPressed = this.input.wasActionPressed("parry");
+    const blockPressed = this.input.wasActionPressed("block");
     const rollPressed = this.input.wasActionPressed("roll");
     const criticalPressed = this.input.wasActionPressed("critical");
 
     this.updateActionInputPulse(deltaMs, {
       blockHeld,
-      parryPressed,
+      blockPressed,
       rollPressed,
       criticalPressed,
     });
 
     if (!this.isGameOver) {
+      if (blockPressed) {
+        this.player.registerGuardPress(this.nowMs);
+      }
+
       this.handleActionInputs(this.nowMs, {
-        parryPressed,
         rollPressed,
       });
 
-      const axis = this.input.getAxis();
-      this.player.tick(simulationDeltaMs, this.nowMs, blockHeld, axis.x);
+      this.player.tick(simulationDeltaMs, this.nowMs, blockHeld);
 
       const enemyTick = this.enemy.update(simulationDeltaMs);
       this.timeToImpactMs = enemyTick.timeToImpactMs;
 
       if (enemyTick.impactTriggered) {
-        this.lastParryLeadMs = this.player.timeSinceParryPress(this.nowMs);
+        this.lastParryLeadMs = this.player.timeSinceGuardPress(this.nowMs);
         this.lastBlockLeadMs = this.player.timeSinceBlockStarted(this.nowMs);
         this.pushEvent(
           this.resolver.resolveImpact(this.nowMs, this.enemy, this.player),
@@ -173,20 +168,17 @@ export class GameScene {
     deltaMs: number,
     inputSnapshot: {
       blockHeld: boolean;
-      parryPressed: boolean;
+      blockPressed: boolean;
       rollPressed: boolean;
       criticalPressed: boolean;
     },
   ): void {
     const decay = (valueMs: number): number => Math.max(0, valueMs - deltaMs);
 
-    this.actionInputPulse.blockMs = inputSnapshot.blockHeld
-      ? GameScene.ACTION_INPUT_PULSE_MS
-      : decay(this.actionInputPulse.blockMs);
-
-    this.actionInputPulse.parryMs = inputSnapshot.parryPressed
-      ? GameScene.ACTION_INPUT_PULSE_MS
-      : decay(this.actionInputPulse.parryMs);
+    this.actionInputPulse.blockMs =
+      inputSnapshot.blockHeld || inputSnapshot.blockPressed
+        ? GameScene.ACTION_INPUT_PULSE_MS
+        : decay(this.actionInputPulse.blockMs);
 
     this.actionInputPulse.rollMs = inputSnapshot.rollPressed
       ? GameScene.ACTION_INPUT_PULSE_MS
@@ -209,15 +201,9 @@ export class GameScene {
   private handleActionInputs(
     nowMs: number,
     pressed: {
-      parryPressed: boolean;
       rollPressed: boolean;
     },
   ): void {
-    if (pressed.parryPressed) {
-      const result = this.player.attemptParry(nowMs);
-      this.pushAttemptFeedback("Parry", result, nowMs);
-    }
-
     if (pressed.rollPressed) {
       const result = this.player.attemptRoll();
       this.pushAttemptFeedback("Roll", result, nowMs);
@@ -394,12 +380,10 @@ export class GameScene {
       frame: this.frame,
       nowMs: this.nowMs,
       timeToImpactMs: this.timeToImpactMs,
-      attackPhases: this.enemy.getAttackPhaseSnapshot(),
+      defenseWindows: this.computeDefenseWindowSnapshot(),
       inputFeedback: {
-        block01:
+        guard01:
           this.actionInputPulse.blockMs / GameScene.ACTION_INPUT_PULSE_MS,
-        parry01:
-          this.actionInputPulse.parryMs / GameScene.ACTION_INPUT_PULSE_MS,
         roll01: this.actionInputPulse.rollMs / GameScene.ACTION_INPUT_PULSE_MS,
         critical01:
           this.actionInputPulse.criticalMs / GameScene.ACTION_INPUT_PULSE_MS,
@@ -414,6 +398,45 @@ export class GameScene {
       playerState: this.player.state,
       gameSpeed: this.gameSpeed,
     });
+  }
+
+  private computeDefenseWindowSnapshot(): {
+    blockOpen01: number;
+    parryOpen01: number;
+    blockLeadMs: number;
+    parryLeadMs: number;
+  } {
+    const blockLeadMs = COMBAT_CONSTANTS.windows.blockLeadMs;
+    const parryLeadMs = COMBAT_CONSTANTS.windows.parryLeadMs;
+
+    if (this.enemy.state === "Windup" && this.timeToImpactMs !== null) {
+      return {
+        blockOpen01: this.clamp01(
+          (blockLeadMs - this.timeToImpactMs) / blockLeadMs,
+        ),
+        parryOpen01: this.clamp01(
+          (parryLeadMs - this.timeToImpactMs) / parryLeadMs,
+        ),
+        blockLeadMs,
+        parryLeadMs,
+      };
+    }
+
+    if (this.enemy.state === "HitWindow") {
+      return {
+        blockOpen01: 1,
+        parryOpen01: 1,
+        blockLeadMs,
+        parryLeadMs,
+      };
+    }
+
+    return {
+      blockOpen01: 0,
+      parryOpen01: 0,
+      blockLeadMs,
+      parryLeadMs,
+    };
   }
 
   private drawArena(): void {
@@ -450,7 +473,7 @@ export class GameScene {
     const width = this.app.screen.width;
     const height = this.app.screen.height;
 
-    const enemyX = width * 0.5 - this.player.positionX * 120;
+    const enemyX = width * 0.5;
     const enemyY = height * 0.34;
 
     const pulse = 1 + Math.sin(this.signalPulseMs / 160) * 0.08;
@@ -462,19 +485,10 @@ export class GameScene {
       width: 10,
       color: ringColor,
     });
+  }
 
-    const sway = Math.sin(this.nowMs / 180) * 4;
-    const bodyColor = this.enemy.isVulnerable()
-      ? 0x2a7c53
-      : this.enemy.intentType === "heavy"
-        ? 0x7b472d
-        : 0x2f5c7a;
-
-    this.enemyBody.clear();
-    this.enemyBody
-      .roundRect(enemyX - 96, enemyY - 90 + sway, 192, 230, 26)
-      .fill(bodyColor);
-    this.enemyBody.circle(enemyX, enemyY - 138 + sway, 54).fill(bodyColor);
+  private clamp01(value: number): number {
+    return Math.max(0, Math.min(1, value));
   }
 
   private signalColor(signal: EnemySignal): number {

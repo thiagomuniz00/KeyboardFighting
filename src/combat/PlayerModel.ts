@@ -14,7 +14,6 @@ export class PlayerModel {
   stamina: number = COMBAT_CONSTANTS.stamina.max;
   criticalMeter: number = 0;
   health: number = COMBAT_CONSTANTS.health.max;
-  positionX: number = 0;
 
   private rollStartupRemainingMs = 0;
   private rollInvulnerableRemainingMs = 0;
@@ -24,16 +23,10 @@ export class PlayerModel {
   private attackPoseRemainingMs = 0;
   private staggerRemainingMs = 0;
 
-  private lastParryPressMs = Number.NEGATIVE_INFINITY;
+  private lastGuardPressMs = Number.NEGATIVE_INFINITY;
   private blockStartedMs = Number.NEGATIVE_INFINITY;
 
-  tick(
-    deltaMs: number,
-    nowMs: number,
-    blockHeld: boolean,
-    axisX: number,
-  ): void {
-    this.updateMovement(deltaMs, axisX);
+  tick(deltaMs: number, nowMs: number, blockHeld: boolean): void {
     this.updateTimers(deltaMs);
 
     if (this.staggerRemainingMs > 0) {
@@ -64,21 +57,8 @@ export class PlayerModel {
     this.regenerateStamina(deltaMs, this.state === "Blocking");
   }
 
-  attemptParry(nowMs: number): ActionAttemptResult {
-    if (this.staggerRemainingMs > 0 || this.rollPhase !== "none") {
-      return "locked";
-    }
-
-    if (this.stamina < COMBAT_CONSTANTS.stamina.parryCost) {
-      return "insufficient-stamina";
-    }
-
-    this.consumeStamina(COMBAT_CONSTANTS.stamina.parryCost);
-    this.lastParryPressMs = nowMs;
-    this.parryPoseRemainingMs = 120;
-    this.state = "Parrying";
-
-    return "started";
+  registerGuardPress(nowMs: number): void {
+    this.lastGuardPressMs = nowMs;
   }
 
   attemptRoll(): ActionAttemptResult {
@@ -127,6 +107,15 @@ export class PlayerModel {
     this.state = "Parrying";
   }
 
+  trySpendStamina(amount: number): boolean {
+    if (this.stamina < amount) {
+      return false;
+    }
+
+    this.consumeStamina(amount);
+    return true;
+  }
+
   registerBlockSuccess(againstHeavy: boolean): void {
     this.consumeStamina(
       againstHeavy
@@ -168,12 +157,12 @@ export class PlayerModel {
     return this.rollPhase === "invulnerable";
   }
 
-  timeSinceParryPress(nowMs: number): number | null {
-    if (!Number.isFinite(this.lastParryPressMs)) {
+  timeSinceGuardPress(nowMs: number): number | null {
+    if (!Number.isFinite(this.lastGuardPressMs)) {
       return null;
     }
 
-    return nowMs - this.lastParryPressMs;
+    return nowMs - this.lastGuardPressMs;
   }
 
   timeSinceBlockStarted(nowMs: number): number | null {
@@ -221,18 +210,6 @@ export class PlayerModel {
     } else {
       this.rollPhase = "none";
     }
-  }
-
-  private updateMovement(deltaMs: number, axisX: number): void {
-    const nextPosition =
-      this.positionX +
-      axisX * ((COMBAT_CONSTANTS.movement.stepPerSecond * deltaMs) / 1000);
-
-    this.positionX = this.clamp(
-      nextPosition,
-      -COMBAT_CONSTANTS.movement.maxOffset,
-      COMBAT_CONSTANTS.movement.maxOffset,
-    );
   }
 
   private regenerateStamina(deltaMs: number, defending: boolean): void {

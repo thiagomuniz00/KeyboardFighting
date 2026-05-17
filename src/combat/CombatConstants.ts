@@ -3,7 +3,7 @@ export const FIXED_TIMESTEP_MS = 1000 / TARGET_FPS;
 
 export const CONTROL_BINDINGS = {
   block: ["KeyW"],
-  parry: ["KeyA"],
+  parry: ["KeyW"],
   roll: ["KeyS"],
   critical: ["KeyD"],
   left: ["ArrowLeft"],

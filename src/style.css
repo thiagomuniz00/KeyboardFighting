@@ -96,7 +96,7 @@ body {
   top: 16px;
   left: 16px;
   z-index: 2;
-  width: min(390px, calc(100% - 32px));
+  width: min(320px, calc(100% - 32px));
   border: 1px solid rgba(123, 191, 218, 0.35);
   border-radius: 14px;
   background: linear-gradient(
@@ -104,17 +104,18 @@ body {
     rgba(10, 20, 31, 0.86),
     rgba(15, 31, 46, 0.72)
   );
-  backdrop-filter: blur(8px);
-  padding: 14px 14px 12px;
+  backdrop-filter: blur(5px);
+  padding: 10px 11px 10px;
   box-shadow:
-    0 14px 30px rgba(0, 0, 0, 0.34),
+    0 10px 24px rgba(0, 0, 0, 0.3),
     inset 0 0 0 1px rgba(171, 217, 239, 0.07);
+  opacity: 0.84;
   animation: hud-enter 360ms ease-out;
 }
 
 .hud-title {
-  margin: 0 0 10px;
-  font-size: 0.94rem;
+  margin: 0 0 8px;
+  font-size: 0.8rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #c5e9ff;
@@ -194,10 +195,10 @@ body {
   bottom: 16px;
   transform: translateX(-50%);
   z-index: 2;
-  width: min(920px, calc(100% - 24px));
+  width: min(1120px, calc(100% - 24px));
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
   animation: overlay-fade 420ms ease-out;
 }
 
@@ -225,83 +226,90 @@ body {
 }
 
 .cue-card {
-  min-height: 124px;
+  grid-column: 1 / -1;
+  min-height: 210px;
+  padding: 18px 22px 16px;
+  border-color: rgba(255, 226, 178, 0.62);
+  box-shadow:
+    0 18px 32px rgba(0, 0, 0, 0.44),
+    inset 0 0 0 1px rgba(255, 228, 187, 0.2);
+}
+
+.cue-card .timing-title {
+  font-size: clamp(0.95rem, 1.45vw, 1.18rem);
+  letter-spacing: 0.12em;
 }
 
 .cue-top {
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 .cue-label {
-  font-size: 0.84rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: clamp(1.28rem, 2.55vw, 2rem);
+  font-weight: 800;
+  letter-spacing: 0.06em;
   color: #fff1da;
 }
 
-.phase-strip {
-  margin-top: 8px;
-  display: flex;
-  align-items: stretch;
+.window-row {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.window-slot {
+  min-width: 0;
+  display: grid;
   gap: 8px;
 }
 
-.phase-column {
-  flex: 1 1 0;
-  min-width: 0;
-  display: grid;
-  gap: 5px;
-}
-
-.phase-track {
+.window-track {
   width: 100%;
-  height: 12px;
+  height: clamp(24px, 3.2vh, 34px);
   border-radius: 999px;
-  border: 1px solid rgba(255, 226, 178, 0.28);
+  border: 1px solid rgba(255, 226, 178, 0.45);
   background: rgba(28, 25, 36, 0.72);
   overflow: hidden;
   transition: 120ms ease;
 }
 
-.phase-fill {
+.window-fill {
   width: 0;
   height: 100%;
-  transition: width 70ms linear;
+  transition: width 50ms linear;
 }
 
-.phase-column.phase-windup .phase-fill {
-  background: linear-gradient(90deg, #708ba0, #99b0c5);
+.window-slot.window-block .window-fill {
+  background: linear-gradient(90deg, #5f9c79, #8ce0ae);
 }
 
-.phase-column.phase-hit .phase-fill {
-  background: linear-gradient(90deg, #cb5d42, #ef8257);
+.window-slot.window-parry .window-fill {
+  background: linear-gradient(90deg, #9f7ed4, #d7b8ff);
 }
 
-.phase-column.phase-recovery .phase-fill {
-  background: linear-gradient(90deg, #2e7ec6, #53b2fd);
-}
-
-.phase-caption {
+.window-label {
   text-align: center;
-  font-size: 0.67rem;
-  letter-spacing: 0.08em;
+  font-size: clamp(0.79rem, 1.22vw, 0.96rem);
+  font-weight: 700;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   color: #c8b596;
 }
 
-.phase-column.is-active .phase-track {
-  border-color: rgba(245, 231, 199, 0.7);
-  box-shadow: 0 0 0 1px rgba(248, 222, 170, 0.16);
-}
-
-.phase-column.is-active .phase-caption {
-  color: #ffeac5;
-}
-
 .cue-meta {
-  margin: 8px 0 0;
-  font-size: 0.78rem;
+  margin: 12px 0 0;
+  font-size: clamp(0.9rem, 1.35vw, 1.05rem);
+  font-weight: 600;
   color: #f4e2c8;
+}
+
+.controls-card {
+  opacity: 0.86;
+}
+
+.controls-card .timing-title {
+  font-size: 0.68rem;
 }
 
 .speed-row {
@@ -474,23 +482,29 @@ body {
 .timing-debug-line {
   grid-column: 1 / -1;
   margin: 0;
-  padding: 9px 12px;
+  padding: 7px 10px;
   border-radius: 12px;
   border: 1px solid rgba(132, 184, 214, 0.3);
   background: rgba(6, 17, 29, 0.72);
   color: #dbecfb;
-  font-size: 0.71rem;
+  font-size: 0.66rem;
   line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  opacity: 0.78;
 }
 
 @media (max-width: 900px) {
   .timing-overlay {
     grid-template-columns: 1fr;
     bottom: 14px;
-    width: min(680px, calc(100% - 20px));
+    width: min(760px, calc(100% - 20px));
+  }
+
+  .cue-card {
+    min-height: 170px;
+    padding: 14px 14px 12px;
   }
 
   .timing-debug-line {

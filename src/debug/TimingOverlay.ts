@@ -1,16 +1,17 @@
-import type {
-  EnemyActionMode,
-  EnemyAttackPhaseSnapshot,
-} from "../combat/EnemyModel";
+import type { EnemyActionMode } from "../combat/EnemyModel";
 
 export interface TimingOverlaySnapshot {
   frame: number;
   nowMs: number;
   timeToImpactMs: number | null;
-  attackPhases: EnemyAttackPhaseSnapshot;
+  defenseWindows: {
+    blockOpen01: number;
+    parryOpen01: number;
+    blockLeadMs: number;
+    parryLeadMs: number;
+  };
   inputFeedback: {
-    block01: number;
-    parry01: number;
+    guard01: number;
     roll01: number;
     critical01: number;
   };
@@ -36,12 +37,10 @@ export class TimingOverlay {
   private static readonly SPEED_STEPS = [0.5, 0.75, 1, 1.25, 1.5];
 
   private readonly root: HTMLDivElement;
-  private readonly phaseWindupColumn: HTMLDivElement;
-  private readonly phaseWindupFill: HTMLDivElement;
-  private readonly phaseHitColumn: HTMLDivElement;
-  private readonly phaseHitFill: HTMLDivElement;
-  private readonly phaseRecoveryColumn: HTMLDivElement;
-  private readonly phaseRecoveryFill: HTMLDivElement;
+  private readonly blockWindowFill: HTMLDivElement;
+  private readonly parryWindowFill: HTMLDivElement;
+  private readonly blockWindowLabel: HTMLSpanElement;
+  private readonly parryWindowLabel: HTMLSpanElement;
   private readonly cueLabel: HTMLSpanElement;
   private readonly cueMeta: HTMLParagraphElement;
   private readonly controlsHint: HTMLParagraphElement;
@@ -73,32 +72,24 @@ export class TimingOverlay {
     this.cueLabel = document.createElement("span");
     this.cueLabel.className = "cue-label";
 
-    const phaseStrip = document.createElement("div");
-    phaseStrip.className = "phase-strip";
+    const windowRow = document.createElement("div");
+    windowRow.className = "window-row";
 
-    const windupPhase = this.makePhaseColumn("Windup", "phase-windup");
-    this.phaseWindupColumn = windupPhase.column;
-    this.phaseWindupFill = windupPhase.fill;
+    const blockWindow = this.makeWindowBar("Block", "window-block");
+    this.blockWindowFill = blockWindow.fill;
+    this.blockWindowLabel = blockWindow.label;
 
-    const hitPhase = this.makePhaseColumn("Hit", "phase-hit");
-    this.phaseHitColumn = hitPhase.column;
-    this.phaseHitFill = hitPhase.fill;
+    const parryWindow = this.makeWindowBar("Parry", "window-parry");
+    this.parryWindowFill = parryWindow.fill;
+    this.parryWindowLabel = parryWindow.label;
 
-    const recoveryPhase = this.makePhaseColumn("Recovery", "phase-recovery");
-    this.phaseRecoveryColumn = recoveryPhase.column;
-    this.phaseRecoveryFill = recoveryPhase.fill;
-
-    phaseStrip.append(
-      this.phaseWindupColumn,
-      this.phaseHitColumn,
-      this.phaseRecoveryColumn,
-    );
+    windowRow.append(blockWindow.slot, parryWindow.slot);
 
     this.cueMeta = document.createElement("p");
     this.cueMeta.className = "cue-meta";
 
     cueTop.append(this.cueLabel);
-    cueCard.append(cueHeading, cueTop, phaseStrip, this.cueMeta);
+    cueCard.append(cueHeading, cueTop, windowRow, this.cueMeta);
 
     const controlsCard = document.createElement("section");
     controlsCard.className = "timing-card controls-card";
@@ -160,9 +151,7 @@ export class TimingOverlay {
     const controlsGrid = document.createElement("div");
     controlsGrid.className = "controls-grid";
     controlsGrid.append(
-      this.makeControlRow("move", "Move", "Arrows", "Reposition"),
-      this.makeControlRow("block", "Block", "W", "Hold"),
-      this.makeControlRow("parry", "Parry", "A", "Tap in window"),
+      this.makeControlRow("guard", "Block/Parry", "W", "Hold or late tap"),
       this.makeControlRow("roll", "Roll", "S", "Invulnerable"),
       this.makeControlRow("critical", "Critical", "D", "Blue opening"),
       this.makeControlRow("recover", "Recover", "-", "Wait for stagger"),
@@ -190,7 +179,7 @@ export class TimingOverlay {
     const normalizedSignal = this.normalizeSignal(snapshot.enemySignal);
 
     this.root.dataset.signal = normalizedSignal;
-    this.syncAttackPhases(snapshot);
+    this.syncDefenseWindows(snapshot);
     this.applyInputFeedback(snapshot);
 
     this.cueLabel.textContent = `${this.capitalize(snapshot.enemyIntent)} | ${snapshot.enemyState}`;
@@ -225,57 +214,44 @@ export class TimingOverlay {
     return `${Math.round(value)}ms`;
   }
 
-  private syncAttackPhases(snapshot: TimingOverlaySnapshot): void {
-    const phases = snapshot.attackPhases;
+  private syncDefenseWindows(snapshot: TimingOverlaySnapshot): void {
+    const windows = snapshot.defenseWindows;
 
-    this.phaseWindupColumn.style.flexGrow = String(phases.windupMs);
-    this.phaseHitColumn.style.flexGrow = String(phases.hitWindowMs);
-    this.phaseRecoveryColumn.style.flexGrow = String(phases.recoveryMs);
+    this.blockWindowFill.style.width = `${(this.clamp01(windows.blockOpen01) * 100).toFixed(1)}%`;
+    this.parryWindowFill.style.width = `${(this.clamp01(windows.parryOpen01) * 100).toFixed(1)}%`;
 
-    this.phaseWindupFill.style.width = `${(this.clamp01(phases.windupProgress01) * 100).toFixed(1)}%`;
-    this.phaseHitFill.style.width = `${(this.clamp01(phases.hitWindowProgress01) * 100).toFixed(1)}%`;
-    this.phaseRecoveryFill.style.width = `${(this.clamp01(phases.recoveryProgress01) * 100).toFixed(1)}%`;
-
-    this.phaseWindupColumn.classList.toggle(
-      "is-active",
-      snapshot.enemyState === "Windup",
-    );
-    this.phaseHitColumn.classList.toggle(
-      "is-active",
-      snapshot.enemyState === "HitWindow",
-    );
-    this.phaseRecoveryColumn.classList.toggle(
-      "is-active",
-      snapshot.enemyState === "Recovery",
-    );
+    this.blockWindowLabel.textContent = `Block (${Math.round(windows.blockLeadMs)}ms)`;
+    this.parryWindowLabel.textContent = `Parry (${Math.round(windows.parryLeadMs)}ms)`;
   }
 
-  private makePhaseColumn(
+  private makeWindowBar(
     label: string,
     accentClass: string,
   ): {
-    column: HTMLDivElement;
+    slot: HTMLDivElement;
     fill: HTMLDivElement;
+    label: HTMLSpanElement;
   } {
-    const column = document.createElement("div");
-    column.className = `phase-column ${accentClass}`;
+    const slot = document.createElement("div");
+    slot.className = `window-slot ${accentClass}`;
+
+    const labelNode = document.createElement("span");
+    labelNode.className = "window-label";
+    labelNode.textContent = label;
 
     const track = document.createElement("div");
-    track.className = "phase-track";
+    track.className = "window-track";
 
     const fill = document.createElement("div");
-    fill.className = "phase-fill";
-
-    const caption = document.createElement("span");
-    caption.className = "phase-caption";
-    caption.textContent = label;
+    fill.className = "window-fill";
 
     track.appendChild(fill);
-    column.append(track, caption);
+    slot.append(labelNode, track);
 
     return {
-      column,
+      slot,
       fill,
+      label: labelNode,
     };
   }
 
@@ -308,8 +284,7 @@ export class TimingOverlay {
   }
 
   private applyInputFeedback(snapshot: TimingOverlaySnapshot): void {
-    this.setControlInputLevel("block", snapshot.inputFeedback.block01);
-    this.setControlInputLevel("parry", snapshot.inputFeedback.parry01);
+    this.setControlInputLevel("guard", snapshot.inputFeedback.guard01);
     this.setControlInputLevel("roll", snapshot.inputFeedback.roll01);
     this.setControlInputLevel("critical", snapshot.inputFeedback.critical01);
   }
@@ -354,11 +329,11 @@ export class TimingOverlay {
 
   private stanceToControlKey(playerState: string): string {
     if (playerState === "Blocking") {
-      return "block";
+      return "guard";
     }
 
     if (playerState === "Parrying") {
-      return "parry";
+      return "guard";
     }
 
     if (playerState === "Rolling") {
@@ -373,7 +348,7 @@ export class TimingOverlay {
       return "recover";
     }
 
-    return "move";
+    return "guard";
   }
 
   private currentStanceHint(playerState: string): string {
@@ -382,7 +357,7 @@ export class TimingOverlay {
     }
 
     if (playerState === "Parrying") {
-      return "Current stance: Parrying. You timed the A response.";
+      return "Current stance: Parrying. You timed the W response.";
     }
 
     if (playerState === "Rolling") {
@@ -397,7 +372,7 @@ export class TimingOverlay {
       return "Current stance: Staggered. Recover before acting.";
     }
 
-    return "Current stance: Neutral. Read cue and choose your response.";
+    return "Current stance: Neutral. Hold W for block, tap late for parry.";
   }
 
   private closestSpeedStep(value: number): number {
